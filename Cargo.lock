@@ -12789,15 +12789,21 @@ name = "open_router"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "clap",
  "futures 0.3.34",
  "gpui_http_client",
  "language_model_core",
  "open_ai",
+ "reqwest_client",
+ "rpassword",
  "schemars 1.0.4",
  "serde",
  "serde_json",
+ "serde_json_lenient",
  "settings",
  "thiserror 2.0.21",
+ "time",
+ "url",
 ]
 
 [[package]]
