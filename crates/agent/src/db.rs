@@ -83,6 +83,8 @@ pub struct DbThread {
     #[serde(default)]
     pub profile_downgraded_for_restricted_workspace: bool,
     #[serde(default)]
+    pub upstream_provider: Option<String>,
+    #[serde(default)]
     pub draft_prompt: Option<Vec<acp_v2::ContentBlock>>,
     #[serde(default)]
     pub ui_scroll_position: Option<SerializedScrollPosition>,
@@ -174,6 +176,7 @@ impl SharedThread {
             thinking_effort: None,
             thread_only: false,
             profile_downgraded_for_restricted_workspace: false,
+            upstream_provider: None,
             draft_prompt: None,
             ui_scroll_position: None,
             sandboxed_terminal_temp_dir: None,
@@ -362,6 +365,7 @@ impl DbThread {
             thinking_effort: None,
             thread_only: false,
             profile_downgraded_for_restricted_workspace: false,
+            upstream_provider: None,
             draft_prompt: None,
             ui_scroll_position: None,
             sandboxed_terminal_temp_dir: None,
@@ -988,6 +992,7 @@ mod tests {
             thinking_effort: None,
             thread_only: false,
             profile_downgraded_for_restricted_workspace: false,
+            upstream_provider: None,
             draft_prompt: None,
             ui_scroll_position: None,
             sandboxed_terminal_temp_dir: None,
