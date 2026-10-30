@@ -11848,6 +11848,7 @@ mod tests {
             thinking_effort: None,
             thread_only: false,
             profile_downgraded_for_restricted_workspace: false,
+            upstream_provider: None,
             draft_prompt: None,
             ui_scroll_position: None,
             sandboxed_terminal_temp_dir: None,
