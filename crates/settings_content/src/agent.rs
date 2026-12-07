@@ -908,6 +908,10 @@ pub enum CustomAgentServerSettings {
         /// Default: {}
         #[serde(default, skip_serializing_if = "HashMap::is_empty")]
         favorite_config_option_values: HashMap<String, Vec<String>>,
+        /// Forward Zed's context servers to this agent over ACP.
+        ///
+        /// Default: true
+        forward_context_servers: Option<bool>,
     },
     // Used for the ACP extension migration
     #[serde(alias = "extension")]
@@ -937,6 +941,10 @@ pub enum CustomAgentServerSettings {
         /// Default: {}
         #[serde(default, skip_serializing_if = "HashMap::is_empty")]
         favorite_config_option_values: HashMap<String, Vec<String>>,
+        /// Forward Zed's context servers to this agent over ACP.
+        ///
+        /// Default: true
+        forward_context_servers: Option<bool>,
     },
 }
 

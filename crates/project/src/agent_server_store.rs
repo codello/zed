@@ -290,6 +290,7 @@ impl AgentServerStore {
                     env: Default::default(),
                     default_config_options: HashMap::default(),
                     favorite_config_option_values: HashMap::default(),
+                    forward_context_servers: None,
                 }),
             );
         });
@@ -2036,6 +2037,10 @@ pub enum CustomAgentServerSettings {
         ///
         /// Default: {}
         favorite_config_option_values: HashMap<String, Vec<String>>,
+        /// Forward Zed's context servers to this agent over ACP.
+        ///
+        /// Default: true
+        forward_context_servers: bool,
     },
     Registry {
         /// Additional environment variables to pass to the agent.
@@ -2060,6 +2065,10 @@ pub enum CustomAgentServerSettings {
         ///
         /// Default: {}
         favorite_config_option_values: HashMap<String, Vec<String>>,
+        /// Forward Zed's context servers to this agent over ACP.
+        ///
+        /// Default: true
+        forward_context_servers: bool,
     },
 }
 
@@ -2109,6 +2118,19 @@ impl CustomAgentServerSettings {
                 .map(|v| v.as_slice()),
         }
     }
+
+    pub fn forward_context_servers(&self) -> bool {
+        match self {
+            CustomAgentServerSettings::Custom {
+                forward_context_servers,
+                ..
+            }
+            | CustomAgentServerSettings::Registry {
+                forward_context_servers,
+                ..
+            } => *forward_context_servers,
+        }
+    }
 }
 
 impl From<settings::CustomAgentServerSettings> for CustomAgentServerSettings {
@@ -2121,6 +2143,7 @@ impl From<settings::CustomAgentServerSettings> for CustomAgentServerSettings {
                 default_mode,
                 default_config_options,
                 favorite_config_option_values,
+                forward_context_servers,
             } => CustomAgentServerSettings::Custom {
                 command: AgentServerCommand {
                     path: PathBuf::from(shellexpand::tilde(&path.to_string_lossy()).as_ref()),
@@ -2130,17 +2153,20 @@ impl From<settings::CustomAgentServerSettings> for CustomAgentServerSettings {
                 default_mode,
                 default_config_options,
                 favorite_config_option_values,
+                forward_context_servers: forward_context_servers.unwrap_or(true),
             },
             settings::CustomAgentServerSettings::Registry {
                 env,
                 default_mode,
                 default_config_options,
                 favorite_config_option_values,
+                forward_context_servers,
             } => CustomAgentServerSettings::Registry {
                 env,
                 default_mode,
                 default_config_options,
                 favorite_config_option_values,
+                forward_context_servers: forward_context_servers.unwrap_or(true),
             },
         }
     }
@@ -2291,6 +2317,7 @@ mod tests {
                                     default_mode: None,
                                     default_config_options: HashMap::default(),
                                     favorite_config_option_values: HashMap::default(),
+                                    forward_context_servers: None,
                                 }
                                 .into(),
                             )

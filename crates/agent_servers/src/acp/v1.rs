@@ -1405,7 +1405,7 @@ impl AgentConnection for AcpConnection {
             Err(error) => return Task::ready(Err(error)),
         };
         let name = self.id.0.clone();
-        let mcp_servers = mcp_servers_for_project(&project, cx);
+        let mcp_servers = mcp_servers_for_project(&self.id, &project, cx);
         let sends_initial_config_options = self.agent_supports_initial_config_options(cx);
 
         cx.spawn(async move |cx| {
@@ -1598,7 +1598,7 @@ impl AgentConnection for AcpConnection {
             ))));
         }
 
-        let mcp_servers = mcp_servers_for_project(&project, cx);
+        let mcp_servers = mcp_servers_for_project(&self.id, &project, cx);
         self.open_or_create_session(
             session_id,
             project,
@@ -1642,7 +1642,7 @@ impl AgentConnection for AcpConnection {
             ))));
         }
 
-        let mcp_servers = mcp_servers_for_project(&project, cx);
+        let mcp_servers = mcp_servers_for_project(&self.id, &project, cx);
         self.open_or_create_session(
             session_id,
             project,
@@ -5964,6 +5964,7 @@ mod tests {
                         default_mode: None,
                         default_config_options: HashMap::default(),
                         favorite_config_option_values: HashMap::default(),
+                        forward_context_servers: None,
                     }
                     .into(),
                 )])),
@@ -6686,6 +6687,7 @@ mod tests {
                             AgentConfigOptionValue::from("config-value"),
                         )]),
                         favorite_config_option_values: HashMap::default(),
+                        forward_context_servers: None,
                     }
                     .into(),
                 )])),
@@ -10280,8 +10282,12 @@ exit 7
     }
 }
 
-fn mcp_servers_for_project(project: &Entity<Project>, cx: &App) -> Vec<acp::McpServer> {
-    mcp_configurations_for_project(project, cx)
+fn mcp_servers_for_project(
+    agent_id: &AgentId,
+    project: &Entity<Project>,
+    cx: &App,
+) -> Vec<acp::McpServer> {
+    mcp_configurations_for_project(agent_id, project, cx)
         .into_iter()
         .map(|(name, configuration)| match &*configuration {
             project::context_server_store::ContextServerConfiguration::Custom {
