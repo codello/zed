@@ -39,10 +39,11 @@ use feature_flags::{AcpBetaFeatureFlag, FeatureFlagAppExt as _};
 use futures::{Future, channel::mpsc};
 use gpui::{App, AppContext as _, AsyncApp, Entity, SharedString, Subscription, Task, WeakEntity};
 use project::agent_server_store::{
-    AgentServerCommand, AgentServerStore, ResolvedAgentServerCommand,
+    AgentServerCommand, AgentServerStore, AllAgentServersSettings, ResolvedAgentServerCommand,
 };
 use project::context_server_store::ContextServerConfiguration;
 use project::{AgentId, Project};
+use settings::SettingsStore;
 use std::{cell::RefCell, path::PathBuf, process::ExitStatus, rc::Rc, sync::Arc};
 use task::SpawnInTerminal;
 use thiserror::Error;
@@ -52,9 +53,19 @@ use util::path_list::PathList;
 const EXIT_DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
 
 fn mcp_configurations_for_project(
+    agent_id: &AgentId,
     project: &Entity<Project>,
     cx: &App,
 ) -> Vec<(String, Arc<ContextServerConfiguration>)> {
+    if let Some(settings_store) = cx.try_global::<SettingsStore>()
+        && let Some(agent_settings) = settings_store
+            .get::<AllAgentServersSettings>(None)
+            .get(agent_id.as_ref())
+        && !agent_settings.forward_context_servers()
+    {
+        return Vec::new();
+    }
+
     let store = project.read(cx).context_server_store().read(cx);
     let is_local = project.read(cx).is_local();
     store
@@ -1626,6 +1637,97 @@ done
                 .data,
             Some(negotiation_data)
         );
+    }
+
+    #[gpui::test]
+    async fn mcp_configurations_respects_forward_context_servers(cx: &mut TestAppContext) {
+        use gpui::UpdateGlobal as _;
+        use settings::{ContextServerSettingsContent, CustomAgentServerSettings, Settings as _};
+
+        cx.update(|cx| {
+            let store = SettingsStore::test(cx);
+            cx.set_global(store);
+        });
+        let fs = fs::FakeFs::new(cx.background_executor.clone());
+        let project = Project::test(fs, [std::path::Path::new("/project")], cx).await;
+        cx.update(|cx| {
+            SettingsStore::update_global(cx, |store, cx| {
+                store.update_user_settings(cx, |content| {
+                    content.project.context_servers.insert(
+                        "Tavily".into(),
+                        ContextServerSettingsContent::Http {
+                            enabled: true,
+                            url: "https://mcp.tavily.com/mcp/".into(),
+                            headers: HashMap::default(),
+                            timeout: None,
+                            oauth: None,
+                        },
+                    );
+                });
+            });
+            AllAgentServersSettings::override_global(
+                AllAgentServersSettings(HashMap::from_iter([
+                    (
+                        "default-agent".into(),
+                        CustomAgentServerSettings::Custom {
+                            path: PathBuf::from("/usr/bin/agent"),
+                            args: Vec::new(),
+                            env: HashMap::default(),
+                            default_mode: None,
+                            default_config_options: HashMap::default(),
+                            favorite_config_option_values: HashMap::default(),
+                            forward_context_servers: None,
+                        }
+                        .into(),
+                    ),
+                    (
+                        "no-forward-agent".into(),
+                        CustomAgentServerSettings::Custom {
+                            path: PathBuf::from("/usr/bin/agent"),
+                            args: Vec::new(),
+                            env: HashMap::default(),
+                            default_mode: None,
+                            default_config_options: HashMap::default(),
+                            favorite_config_option_values: HashMap::default(),
+                            forward_context_servers: Some(false),
+                        }
+                        .into(),
+                    ),
+                    (
+                        "registry-no-forward".into(),
+                        CustomAgentServerSettings::Registry {
+                            env: HashMap::default(),
+                            default_mode: None,
+                            default_config_options: HashMap::default(),
+                            favorite_config_option_values: HashMap::default(),
+                            forward_context_servers: Some(false),
+                        }
+                        .into(),
+                    ),
+                ])),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+
+        cx.read(|cx| {
+            assert_eq!(
+                mcp_configurations_for_project(&AgentId::new("unconfigured"), &project, cx).len(),
+                1
+            );
+            assert_eq!(
+                mcp_configurations_for_project(&AgentId::new("default-agent"), &project, cx).len(),
+                1
+            );
+            assert!(
+                mcp_configurations_for_project(&AgentId::new("no-forward-agent"), &project, cx)
+                    .is_empty()
+            );
+            assert!(
+                mcp_configurations_for_project(&AgentId::new("registry-no-forward"), &project, cx)
+                    .is_empty()
+            );
+        });
     }
 
     #[gpui::test]

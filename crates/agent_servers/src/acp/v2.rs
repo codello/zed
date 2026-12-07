@@ -1026,7 +1026,7 @@ impl AcpV2Connection {
         }
         let path_style = project.read(cx).path_style(cx);
         let context = match self.session_context(
-            mcp_configurations_for_project(&project, cx),
+            mcp_configurations_for_project(&self.id, &project, cx),
             &work_dirs,
             |path| path_style.is_absolute(path),
         ) {
@@ -1392,7 +1392,7 @@ impl AgentConnection for AcpV2Connection {
     ) -> Task<Result<Entity<AcpThread>>> {
         let path_style = project.read(cx).path_style(cx);
         let context = match self.session_context(
-            mcp_configurations_for_project(&project, cx),
+            mcp_configurations_for_project(&self.id, &project, cx),
             &work_dirs,
             |path| path_style.is_absolute(path),
         ) {
@@ -1582,7 +1582,7 @@ impl AgentConnection for AcpV2Connection {
     ) -> Task<Result<acp::SessionId>> {
         let path_style = project.read(cx).path_style(cx);
         let context = match self.session_context(
-            mcp_configurations_for_project(&project, cx),
+            mcp_configurations_for_project(&self.id, &project, cx),
             &work_dirs,
             |path| path_style.is_absolute(path),
         ) {
@@ -2687,6 +2687,7 @@ mod tests {
                         default_mode: Some("legacy-must-not-run".into()),
                         default_config_options: defaults,
                         favorite_config_option_values: HashMap::default(),
+                        forward_context_servers: None,
                     }
                     .into(),
                 )])),
@@ -8404,6 +8405,7 @@ done
                         default_mode: None,
                         default_config_options: HashMap::default(),
                         favorite_config_option_values: HashMap::default(),
+                        forward_context_servers: None,
                     }
                     .into(),
                 )])),

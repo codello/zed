@@ -853,7 +853,7 @@ impl AcpConnection {
 
     fn mcp_servers_for_project(&self, project: &Entity<Project>, cx: &App) -> Vec<acp::McpServer> {
         let capabilities = &self.agent_capabilities.mcp_capabilities;
-        mcp_configurations_for_project(project, cx)
+        mcp_configurations_for_project(&self.id, project, cx)
             .into_iter()
             .filter_map(|(name, configuration)| mcp_server(name, &configuration, capabilities))
             .collect()
@@ -6029,6 +6029,7 @@ mod tests {
                         default_mode: None,
                         default_config_options: HashMap::default(),
                         favorite_config_option_values: HashMap::default(),
+                        forward_context_servers: None,
                     }
                     .into(),
                 )])),
@@ -6779,6 +6780,7 @@ mod tests {
                             AgentConfigOptionValue::from("config-value"),
                         )]),
                         favorite_config_option_values: HashMap::default(),
+                        forward_context_servers: None,
                     }
                     .into(),
                 )])),

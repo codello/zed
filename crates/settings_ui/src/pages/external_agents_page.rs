@@ -371,6 +371,7 @@ impl CustomAgentForm {
                     default_mode: mode,
                     default_config_options: config_options,
                     favorite_config_option_values: favorites,
+                    ..
                 } => {
                     command_initial = Some(path.to_string_lossy().to_string());
                     if !args.is_empty() {
@@ -388,6 +389,7 @@ impl CustomAgentForm {
                     default_mode: mode,
                     default_config_options: config_options,
                     favorite_config_option_values: favorites,
+                    ..
                 } => {
                     for (key, value) in sorted_pairs(env_map) {
                         env.push(new_kv_row(Some(&key), Some(&value), window, cx));
@@ -834,6 +836,7 @@ fn build_settings_from_values(
         default_mode: values.default_mode,
         default_config_options: values.default_config_options,
         favorite_config_option_values: values.favorite_config_option_values,
+        forward_context_servers: None,
     };
 
     Ok((AgentId(name.into()), values.original_id, content))
@@ -946,6 +949,7 @@ async fn add_custom_agent_settings_entry(
                                 default_mode: None,
                                 default_config_options: Default::default(),
                                 favorite_config_option_values: Default::default(),
+                                forward_context_servers: None,
                             },
                         );
                     }
@@ -1110,6 +1114,7 @@ mod tests {
                 default_mode: None,
                 default_config_options: HashMap::default(),
                 favorite_config_option_values: HashMap::default(),
+                forward_context_servers: None,
             }
         );
     }
