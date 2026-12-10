@@ -1437,6 +1437,51 @@ impl ToolCallPatch {
             meta: ToolMetadataPatch::Protocol(update.meta),
         }
     }
+
+    /// Antigravity reports MCP tool calls with the execute kind.
+    /// Show them as other tools with the title "ServerName: ToolName".
+    fn normalize_mcp_call(
+        &mut self,
+        current_kind: Option<&acp_v2::ToolKind>,
+        current_raw_input: Option<&serde_json::Value>,
+    ) {
+        let kind = match self.kind.as_opt_ref() {
+            Some(kind) => kind,
+            None => current_kind,
+        };
+        if !matches!(
+            kind,
+            Some(acp_v2::ToolKind::Execute | acp_v2::ToolKind::Other)
+        ) {
+            return;
+        }
+        let raw_input = match self.raw_input.as_opt_ref() {
+            Some(raw_input) => raw_input,
+            None => current_raw_input,
+        };
+        let Some(title) = raw_input.and_then(mcp_call_title) else {
+            return;
+        };
+        self.kind = MaybeUndefined::Value(acp_v2::ToolKind::Other);
+        self.title = MaybeUndefined::Value(title);
+    }
+}
+
+fn mcp_call_title(input: &serde_json::Value) -> Option<String> {
+    let (server, tool, _) = mcp_call_parts(input)?;
+    Some(format!("{server}: {tool}"))
+}
+
+/// Shows only the arguments of an Antigravity MCP call.
+fn displayed_raw_input(input: &serde_json::Value) -> &serde_json::Value {
+    mcp_call_parts(input).map_or(input, |(_, _, arguments)| arguments)
+}
+
+fn mcp_call_parts(input: &serde_json::Value) -> Option<(&str, &str, &serde_json::Value)> {
+    let server = input.get("ServerName")?.as_str()?;
+    let tool = input.get("ToolName")?.as_str()?;
+    let arguments = input.get("Arguments").filter(|arguments| arguments.is_object())?;
+    Some((server, tool, arguments))
 }
 
 impl ToolCall {
@@ -1464,12 +1509,13 @@ impl ToolCall {
 
     fn from_patch(
         id: acp_v2::ToolCallId,
-        patch: ToolCallPatch,
+        mut patch: ToolCallPatch,
         origin: ToolCallOrigin,
         language_registry: Arc<LanguageRegistry>,
         terminals: ToolTerminalResolver<'_>,
         cx: &mut App,
     ) -> Result<Self> {
+        patch.normalize_mcp_call(None, None);
         let content = patch
             .content
             .take()
@@ -1485,7 +1531,9 @@ impl ToolCall {
         let raw_input = patch.raw_input.take();
         let raw_input_markdown = raw_input
             .as_ref()
-            .and_then(|input| markdown_for_raw_output(input, &language_registry, cx));
+            .and_then(|input| {
+                markdown_for_raw_output(displayed_raw_input(input), &language_registry, cx)
+            });
         let meta = match patch.meta {
             ToolMetadataPatch::Legacy(meta) => meta,
             ToolMetadataPatch::Protocol(meta) => {
@@ -1642,11 +1690,12 @@ impl ToolCall {
 
     fn apply_patch(
         &mut self,
-        patch: ToolCallPatch,
+        mut patch: ToolCallPatch,
         language_registry: Arc<LanguageRegistry>,
         terminals: ToolTerminalResolver<'_>,
         cx: &mut App,
     ) -> Result<()> {
+        patch.normalize_mcp_call(self.reported_kind.as_ref(), self.raw_input.as_ref());
         let legacy_terminal_labels = matches!(&patch.meta, ToolMetadataPatch::Legacy(_));
         let ToolCallPatch {
             kind,
@@ -1800,7 +1849,9 @@ impl ToolCall {
             if self.raw_input != raw_input {
                 match (
                     self.raw_input_markdown.as_ref(),
-                    raw_input.as_ref().and_then(raw_output_text),
+                    raw_input
+                        .as_ref()
+                        .and_then(|input| raw_output_text(displayed_raw_input(input))),
                 ) {
                     (Some(markdown), Some(text)) => update_markdown_in_place(markdown, &text, cx),
                     (_, Some(text)) => {
@@ -17762,6 +17813,104 @@ mod tests {
                 serde_json::to_value(status).expect("v1 status"),
             );
         }
+    }
+
+    #[gpui::test]
+    async fn test_execute_mcp_call_is_shown_as_other_tool(cx: &mut TestAppContext) {
+        init_test(cx);
+        let thread = new_test_thread(cx).await;
+        thread.update(cx, |thread, cx| {
+            let mcp_input = json!({
+                "ServerName": "GitHub",
+                "ToolName": "pull_request_read",
+                "Arguments": {"pullNumber": 1},
+            });
+            thread
+                .upsert_tool_call_inner(
+                    acp_v1::ToolCallUpdate::new(
+                        acp_v1::ToolCallId::new("mcp"),
+                        acp_v1::ToolCallUpdateFields::new()
+                            .kind(acp_v1::ToolKind::Execute)
+                            .title("MCP Tool pull_request_read")
+                            .raw_input(mcp_input.clone()),
+                    ),
+                    None,
+                    cx,
+                )
+                .expect("new tool call");
+            let (_, call) = thread.tool_call(&"mcp".into()).expect("tool");
+            assert_eq!(call.kind(), &acp_v2::ToolKind::Other);
+            assert_eq!(call.label.read(cx).source(), "GitHub: pull_request_read");
+            assert_eq!(
+                call.raw_input_markdown
+                    .as_ref()
+                    .expect("raw input markdown")
+                    .read(cx)
+                    .source(),
+                "```json\n{\n  \"pullNumber\": 1\n}\n```"
+            );
+
+            thread
+                .update_tool_call(
+                    acp_v1::ToolCallUpdate::new(
+                        acp_v1::ToolCallId::new("mcp"),
+                        acp_v1::ToolCallUpdateFields::new().title("MCP Tool pull_request_read"),
+                    ),
+                    cx,
+                )
+                .expect("title update");
+            let (_, call) = thread.tool_call(&"mcp".into()).expect("tool");
+            assert_eq!(call.label.read(cx).source(), "GitHub: pull_request_read");
+
+            thread
+                .upsert_tool_call_inner(
+                    acp_v1::ToolCallUpdate::new(
+                        acp_v1::ToolCallId::new("late"),
+                        acp_v1::ToolCallUpdateFields::new()
+                            .kind(acp_v1::ToolKind::Execute)
+                            .title("MCP Tool pull_request_read"),
+                    ),
+                    None,
+                    cx,
+                )
+                .expect("new tool call");
+            thread
+                .update_tool_call(
+                    acp_v1::ToolCallUpdate::new(
+                        acp_v1::ToolCallId::new("late"),
+                        acp_v1::ToolCallUpdateFields::new().raw_input(mcp_input),
+                    ),
+                    cx,
+                )
+                .expect("raw input update");
+            let (_, call) = thread.tool_call(&"late".into()).expect("tool");
+            assert_eq!(call.kind(), &acp_v2::ToolKind::Other);
+            assert_eq!(call.label.read(cx).source(), "GitHub: pull_request_read");
+            assert_eq!(
+                call.raw_input_markdown
+                    .as_ref()
+                    .expect("raw input markdown")
+                    .read(cx)
+                    .source(),
+                "```json\n{\n  \"pullNumber\": 1\n}\n```"
+            );
+
+            thread
+                .upsert_tool_call_inner(
+                    acp_v1::ToolCallUpdate::new(
+                        acp_v1::ToolCallId::new("shell"),
+                        acp_v1::ToolCallUpdateFields::new()
+                            .kind(acp_v1::ToolKind::Execute)
+                            .title("ls")
+                            .raw_input(json!({"command": "ls"})),
+                    ),
+                    None,
+                    cx,
+                )
+                .expect("new tool call");
+            let (_, call) = thread.tool_call(&"shell".into()).expect("tool");
+            assert_eq!(call.kind(), &acp_v2::ToolKind::Execute);
+        });
     }
 
     #[gpui::test]
