@@ -74,6 +74,7 @@ mod input;
 mod markdown_actions;
 mod navigation;
 mod rewrap;
+mod rewrap_code_action;
 mod selection;
 
 pub(crate) use actions::*;
@@ -2351,6 +2352,11 @@ impl Editor {
 
         let mut code_action_providers = Vec::new();
         if let Some(project) = project.clone() {
+            if !mode.is_single_line() {
+                code_action_providers.push(Rc::new(
+                    rewrap_code_action::RewrapCodeActionProvider::new(cx.weak_entity()),
+                ) as Rc<_>);
+            }
             code_action_providers.push(Rc::new(project) as Rc<_>);
         }
 
