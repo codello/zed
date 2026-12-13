@@ -24,6 +24,11 @@ pub struct AcpBetaFeatureFlag;
 impl FeatureFlag for AcpBetaFeatureFlag {
     const NAME: &'static str = "acp-beta";
     type Value = PresenceFlag;
+
+    // Tests must be able to disable this flag.
+    fn enabled_for_all() -> bool {
+        !cfg!(debug_assertions)
+    }
 }
 register_feature_flag!(AcpBetaFeatureFlag);
 
